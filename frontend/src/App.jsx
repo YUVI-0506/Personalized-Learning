@@ -117,6 +117,13 @@ export default function App() {
     }
   }
 
+  const handleSubscriptionChange = useCallback((newSubscription) => {
+    setUser((prev) => ({
+      ...prev,
+      subscription: newSubscription,
+    }));
+  }, []);
+
   async function handleRegister(payload) {
     setLoading(true);
     setLoginError("");
@@ -294,6 +301,7 @@ export default function App() {
               runAiTool={runAiTool}
               darkMode={darkMode}
               onToggleDarkMode={() => setDarkMode((value) => !value)}
+              onSubscriptionChange={handleSubscriptionChange}
             />
           </motion.div>
         </AnimatePresence>
@@ -379,6 +387,7 @@ export default function App() {
                 onNavigate={setActiveSection}
                 darkMode={darkMode}
                 onToggleDarkMode={() => setDarkMode((value) => !value)}
+                onSubscriptionChange={handleSubscriptionChange}
               />
             </motion.div>
           </AnimatePresence>

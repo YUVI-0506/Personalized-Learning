@@ -95,6 +95,12 @@ const navigationGroups = [
     standalone: true,
   },
   {
+    id: "pricing",
+    label: "Pricing",
+    icon: Sparkles,
+    standalone: true,
+  },
+  {
     id: "profile",
     label: "Profile",
     icon: UserRound,

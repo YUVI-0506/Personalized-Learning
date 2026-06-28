@@ -1,6 +1,7 @@
 import { useMemo, useState, useEffect } from "react";
 
 import AiResultView from "../../components/AiResultView.jsx";
+import FeatureGate from "../../components/FeatureGate.jsx";
 import LoadingSpinner from "../../components/LoadingSpinner.jsx";
 import { AI_TOOL_CATEGORIES, ALL_AI_TOOLS, buildAiPayload } from "../../config/aiTools.js";
 import { Panel } from "./shared.jsx";
@@ -109,24 +110,25 @@ export default function AiSuite({ runAiTool, department, data, user, onNavigate,
             const Icon = tool.icon;
             const isActive = activeToolId === tool.id;
             return (
-              <button
-                key={tool.id}
-                className={`rounded-xl border p-4 text-left transition focus:outline-none focus:ring-2 focus:ring-mint/40 ${
-                  isActive ? "border-mint bg-mint/10 shadow-md" : "border-ink/8 bg-paper/80 hover:border-lagoon/30"
-                }`}
-                disabled={loading}
-                onClick={() => {
-                  setActiveToolId(tool.id);
-                  setInput(tool.sample);
-                  runTool(tool, tool.sample);
-                }}
-                type="button"
-                aria-pressed={isActive}
-              >
-                <Icon className={isActive ? "text-mint" : "text-lagoon"} size={22} aria-hidden="true" />
-                <p className="mt-3 font-semibold text-ink">{tool.label}</p>
-                <p className="mt-1 text-sm text-ink/55">{tool.desc}</p>
-              </button>
+              <FeatureGate key={tool.id} user={user} endpoint={tool.endpoint} onNavigate={onNavigate}>
+                <button
+                  className={`rounded-xl border p-4 text-left transition focus:outline-none focus:ring-2 focus:ring-mint/40 ${
+                    isActive ? "border-mint bg-mint/10 shadow-md" : "border-ink/8 bg-paper/80 hover:border-lagoon/30"
+                  }`}
+                  disabled={loading}
+                  onClick={() => {
+                    setActiveToolId(tool.id);
+                    setInput(tool.sample);
+                    runTool(tool, tool.sample);
+                  }}
+                  type="button"
+                  aria-pressed={isActive}
+                >
+                  <Icon className={isActive ? "text-mint" : "text-lagoon"} size={22} aria-hidden="true" />
+                  <p className="mt-3 font-semibold text-ink">{tool.label}</p>
+                  <p className="mt-1 text-sm text-ink/55">{tool.desc}</p>
+                </button>
+              </FeatureGate>
             );
           })}
         </div>

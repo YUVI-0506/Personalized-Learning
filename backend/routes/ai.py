@@ -31,9 +31,13 @@ from services.ai_engine import (
     voice_tutor_reply,
 )
 from services.repository import (
+    get_user_subscription_row,
+    increment_ai_chat_usage,
     list_ai_artifacts,
+    record_ai_usage_event,
     save_ai_artifact,
 )
+from services.subscription import API_COST_PER_CALL_INR, check_ai_access, endpoint_requires_chat_increment
 from utils.cache import cached
 from utils.errors import error_handler
 from utils.logging import log_request
@@ -50,7 +54,42 @@ def _resolve_current_user():
     return verify_token(token, current_app.config["SECRET_KEY"])
 
 
+@ai_bp.before_request
+def enforce_subscription():
+    if request.method != "POST":
+        return None
+    endpoint = request.path.rstrip("/").split("/")[-1]
+    if not endpoint or endpoint == "ai":
+        return None
+
+    current_user = _resolve_current_user()
+    if not current_user:
+        return None
+
+    subscription_row = get_user_subscription_row(current_user.get("sub"))
+    access = check_ai_access(subscription_row, current_user.get("role"), endpoint)
+    if not access["allowed"]:
+        return (
+            jsonify(
+                {
+                    "message": access["message"],
+                    "upgradeRequired": True,
+                    "upgradePlan": access.get("upgradePlan"),
+                    "plan": access.get("plan"),
+                }
+            ),
+            402,
+        )
+    return None
+
+
 def _save(current_user, artifact_type, title, result):
+    endpoint = request.path.rstrip("/").split("/")[-1]
+    subscription_row = get_user_subscription_row(current_user.get("sub"))
+    plan = (subscription_row or {}).get("plan") or "free"
+    if endpoint_requires_chat_increment(endpoint):
+        increment_ai_chat_usage(current_user.get("sub"))
+    record_ai_usage_event(current_user.get("sub"), endpoint, plan, API_COST_PER_CALL_INR)
     save_ai_artifact(current_user.get("sub"), artifact_type, title, result)
     return jsonify(result)
 

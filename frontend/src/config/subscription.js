@@ -75,7 +75,55 @@ export function getEffectivePlan(user) {
 }
 
 export function canAccessTool(user, endpoint) {
-  // All AI features are now unlocked for all users
+  const plan = getEffectivePlan(user);
+  
+  // Admin has full access
+  if (user?.role === "admin") return { allowed: true };
+  
+  // Free plan can access quiz and flashcards
+  if (plan === "free") {
+    if (FREE_ENDPOINTS.has(endpoint)) return { allowed: true };
+    if (CHAT_ENDPOINTS.has(endpoint)) {
+      // Check daily limit
+      const usedToday = user?.subscription?.aiChatUsedToday || 0;
+      const limit = user?.subscription?.aiChatDailyLimit || 5;
+      if (usedToday < limit) {
+        return { allowed: true, remaining: limit - usedToday };
+      }
+      return {
+        allowed: false,
+        message: `Daily AI Chat limit (${limit}) exceeded. Upgrade to Premium for unlimited access.`,
+        upgradeRequired: true,
+        upgradePlan: "premium_student",
+      };
+    }
+    // All other endpoints require premium
+    return {
+      allowed: false,
+      message: "This feature requires Premium Student plan.",
+      upgradeRequired: true,
+      upgradePlan: "premium_student",
+    };
+  }
+  
+  // Premium Student plan
+  if (plan === "premium_student") {
+    if (PREMIUM_STUDENT_ENDPOINTS.has(endpoint) || FREE_ENDPOINTS.has(endpoint) || CHAT_ENDPOINTS.has(endpoint)) {
+      return { allowed: true };
+    }
+    // College-only features
+    return {
+      allowed: false,
+      message: "This feature requires College plan.",
+      upgradeRequired: true,
+      upgradePlan: "college",
+    };
+  }
+  
+  // College plan has full access
+  if (plan === "college") return { allowed: true };
+  
+  // Default to free
   return { allowed: true };
 }
 

@@ -10,6 +10,7 @@ import FacultyQuizzes from "./FacultyQuizzes.jsx";
 import FacultyStudents from "./FacultyStudents.jsx";
 import StudyMaterials from "./StudyMaterials.jsx";
 import FeedbackPage from "../shared/FeedbackPage.jsx";
+import PricingPage from "../shared/PricingPage.jsx";
 
 export default function FacultyPlatform({
   activeSection,
@@ -18,6 +19,7 @@ export default function FacultyPlatform({
   runAiTool,
   darkMode,
   onToggleDarkMode,
+  onSubscriptionChange,
 }) {
   const departmentMeta = matchFacultyDepartment(user?.department);
   const department = {
@@ -53,6 +55,8 @@ export default function FacultyPlatform({
       return <FacultyProfile user={user} department={department} darkMode={darkMode} onToggleDarkMode={onToggleDarkMode} />;
     case "fac-feedback":
       return <FeedbackPage user={user} theme="faculty" />;
+    case "fac-pricing":
+      return <PricingPage user={user} theme="faculty" onNavigate={() => {}} onSubscriptionChange={onSubscriptionChange} />;
     default:
       return <FacultyDashboardHome faculty={faculty} department={department} />;
   }

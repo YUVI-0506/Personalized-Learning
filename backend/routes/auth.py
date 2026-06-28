@@ -9,6 +9,7 @@ from services.repository import (
     create_user,
     find_user_by_email,
     find_user_by_id,
+    get_user_subscription_row,
     record_failed_login,
     refresh_token_is_active,
     reset_login_security,
@@ -18,6 +19,7 @@ from services.repository import (
     update_password_hash,
     update_user_profile,
 )
+from services.subscription import normalize_subscription
 from utils.security import (
     check_password,
     create_token,
@@ -34,12 +36,15 @@ EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 def public_user(user):
+    subscription_row = get_user_subscription_row(user["id"])
+    subscription = normalize_subscription(subscription_row)
     return {
         "id": user["id"],
         "name": user["name"],
         "email": user["email"],
         "role": user["role"],
         "department": user.get("department"),
+        "subscription": subscription,
     }
 
 

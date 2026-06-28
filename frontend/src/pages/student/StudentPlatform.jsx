@@ -12,6 +12,7 @@ import LearningRecommendations from "./LearningRecommendations.jsx";
 import PerformanceDashboard from "./PerformanceDashboard.jsx";
 import ProgressPrediction from "./ProgressPrediction.jsx";
 import ProfileHub from "./ProfileHub.jsx";
+import PricingPage from "../shared/PricingPage.jsx";
 import ProgressHub from "./ProgressHub.jsx";
 import StudyHub from "./StudyHub.jsx";
 import StudyPlanner from "./StudyPlanner.jsx";
@@ -32,6 +33,7 @@ export default function StudentPlatform({
   onNavigate,
   darkMode,
   onToggleDarkMode,
+  onSubscriptionChange,
 }) {
   const department = resolveDepartment(data.academics, user);
 
@@ -97,6 +99,8 @@ export default function StudentPlatform({
       return <LearningResources user={user} darkMode={darkMode} />;
     case "calendar":
       return <CalendarHub data={data} onNavigate={onNavigate} />;
+    case "pricing":
+      return <PricingPage user={user} theme="student" onNavigate={onNavigate} onSubscriptionChange={onSubscriptionChange} />;
     case "profile":
       return (
         <ProfileHub

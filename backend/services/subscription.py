@@ -133,7 +133,59 @@ def _effective_plan(subscription, role):
 
 
 def check_ai_access(subscription_row, role, endpoint):
-    # All AI features are now unlocked for all users
+    effective_plan = _effective_plan(subscription_row, role)
+    
+    # Admin has full access
+    if role == "admin":
+        return {"allowed": True, "plan": "college"}
+    
+    # Free plan can access quiz and flashcards
+    if effective_plan == "free":
+        if endpoint in FREE_ENDPOINTS:
+            return {"allowed": True, "plan": "free"}
+        if endpoint in CHAT_ENDPOINTS:
+            # Check daily limit
+            used_today = int(subscription_row.get("ai_chat_daily_count") or 0) if subscription_row else 0
+            limit = PLANS["free"]["aiChatDailyLimit"]
+            if used_today < limit:
+                return {"allowed": True, "plan": "free", "remaining": limit - used_today}
+            else:
+                return {
+                    "allowed": False,
+                    "plan": "free",
+                    "message": f"Daily AI Chat limit ({limit}) exceeded. Upgrade to Premium for unlimited access.",
+                    "upgradeRequired": True,
+                    "upgradePlan": "premium_student",
+                }
+        # All other endpoints require premium
+        return {
+            "allowed": False,
+            "plan": "free",
+            "message": "This feature requires Premium Student plan.",
+            "upgradeRequired": True,
+            "upgradePlan": "premium_student",
+        }
+    
+    # Premium Student plan
+    if effective_plan == "premium_student":
+        if endpoint in PREMIUM_STUDENT_ENDPOINTS or endpoint in FREE_ENDPOINTS or endpoint in CHAT_ENDPOINTS:
+            return {"allowed": True, "plan": "premium_student"}
+        # College-only features
+        if endpoint in COLLEGE_ENDPOINTS:
+            return {
+                "allowed": False,
+                "plan": "premium_student",
+                "message": "This feature requires College plan.",
+                "upgradeRequired": True,
+                "upgradePlan": "college",
+            }
+        return {"allowed": True, "plan": "premium_student"}
+    
+    # College plan has full access
+    if effective_plan == "college":
+        return {"allowed": True, "plan": "college"}
+    
+    # Default to free
     return {"allowed": True, "plan": "free"}
 
 
