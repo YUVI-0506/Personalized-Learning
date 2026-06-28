@@ -6,9 +6,12 @@ import AdminOperations from "./AdminOperations.jsx";
 import AdminPeople from "./AdminPeople.jsx";
 import AdminSupport from "./AdminSupport.jsx";
 import AdminSystem from "./AdminSystem.jsx";
+import AdminFeedbackDashboard from "./AdminFeedbackDashboard.jsx";
+import AdminRevenueDashboard from "./AdminRevenueDashboard.jsx";
+import ArchitecturePage from "./ArchitecturePage.jsx";
 
-export default function AdminPlatform({ activeSection, admin, user, darkMode, onToggleDarkMode, apiStatus }) {
-  const props = { admin, user, darkMode, onToggleDarkMode, apiStatus };
+export default function AdminPlatform({ activeSection, admin, user, darkMode, onToggleDarkMode, apiStatus, marketFeedback, revenue }) {
+  const props = { admin, user, darkMode, onToggleDarkMode, apiStatus, marketFeedback, revenue };
 
   switch (activeSection) {
     case "admin-people":
@@ -25,6 +28,12 @@ export default function AdminPlatform({ activeSection, admin, user, darkMode, on
       return <AdminSystem {...props} />;
     case "admin-support":
       return <AdminSupport {...props} />;
+    case "admin-market-validation":
+      return <AdminFeedbackDashboard marketFeedback={marketFeedback} darkMode={darkMode} />;
+    case "admin-revenue":
+      return <AdminRevenueDashboard revenue={revenue} darkMode={darkMode} />;
+    case "admin-architecture":
+      return <ArchitecturePage darkMode={darkMode} />;
     default:
       return <AdminDashboardHome {...props} />;
   }

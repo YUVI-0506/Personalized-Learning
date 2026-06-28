@@ -438,3 +438,47 @@ CREATE TABLE IF NOT EXISTS leaderboard_entries (
   UNIQUE KEY uq_leaderboard_student (student_id),
   FOREIGN KEY (student_id) REFERENCES students(id)
 );
+
+CREATE TABLE IF NOT EXISTS market_feedback (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id VARCHAR(40) NULL,
+  name VARCHAR(120) NOT NULL,
+  role ENUM('Student', 'Faculty') NOT NULL,
+  rating TINYINT NOT NULL,
+  most_liked_feature VARCHAR(255) NOT NULL,
+  improvement_suggestion TEXT NOT NULL,
+  would_recommend TINYINT(1) NOT NULL DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
+  INDEX idx_market_feedback_role (role),
+  INDEX idx_market_feedback_rating (rating),
+  INDEX idx_market_feedback_created (created_at)
+);
+
+CREATE TABLE IF NOT EXISTS subscriptions (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id VARCHAR(40) NOT NULL,
+  plan ENUM('free', 'premium_student', 'college') NOT NULL DEFAULT 'free',
+  status ENUM('active', 'cancelled', 'expired', 'trialing') NOT NULL DEFAULT 'active',
+  ai_chat_daily_count INT NOT NULL DEFAULT 0,
+  ai_chat_daily_reset DATE NULL,
+  started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  expires_at DATETIME NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  UNIQUE KEY uq_subscription_user (user_id),
+  INDEX idx_subscriptions_plan (plan),
+  INDEX idx_subscriptions_status (status)
+);
+
+CREATE TABLE IF NOT EXISTS ai_usage_events (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id VARCHAR(40) NOT NULL,
+  tool_endpoint VARCHAR(80) NOT NULL,
+  plan VARCHAR(40) NOT NULL,
+  cost_inr DECIMAL(10, 4) NOT NULL DEFAULT 0.5000,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  INDEX idx_ai_usage_created (created_at),
+  INDEX idx_ai_usage_user (user_id)
+);

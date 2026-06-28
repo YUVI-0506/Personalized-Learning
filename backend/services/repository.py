@@ -3,7 +3,7 @@ import hashlib
 import secrets
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from flask import current_app
 
@@ -364,6 +364,14 @@ def create_user(payload):
                     payload.get("targetRole") or "AI Full Stack Engineer",
                 ),
             )
+        cursor.execute(
+            """
+            INSERT INTO subscriptions (user_id, plan, status, ai_chat_daily_reset)
+            VALUES (%s, 'free', 'active', UTC_DATE())
+            ON DUPLICATE KEY UPDATE user_id = user_id
+            """,
+            (user_id,),
+        )
         conn.commit()
         cursor.close()
 
@@ -2247,3 +2255,1162 @@ def faculty_notes_uploads_grouped(faculty_id, department_label=None):
         else:
             grouped["notes"].append(entry)
     return grouped
+
+
+def _serialize_market_feedback_row(row):
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "role": row["role"],
+        "rating": row["rating"],
+        "mostLikedFeature": row["most_liked_feature"],
+        "improvementSuggestion": row["improvement_suggestion"],
+        "wouldRecommend": bool(row["would_recommend"]),
+        "createdAt": row["created_at"].strftime("%Y-%m-%d %H:%M") if row.get("created_at") else None,
+    }
+
+
+def _fallback_market_feedback_entries():
+    return [
+        {
+            "id": 1,
+            "name": "Yuvraj Patekar",
+            "role": "Student",
+            "rating": 5,
+            "mostLikedFeature": "AI Tutor",
+            "improvementSuggestion": "Add more regional language support for explanations.",
+            "wouldRecommend": True,
+            "createdAt": "2026-06-20 10:30",
+        },
+        {
+            "id": 2,
+            "name": "Nikita Mam",
+            "role": "Faculty",
+            "rating": 4,
+            "mostLikedFeature": "Analytics & Reports",
+            "improvementSuggestion": "Weekly export for department analytics would help.",
+            "wouldRecommend": True,
+            "createdAt": "2026-06-22 14:15",
+        },
+        {
+            "id": 3,
+            "name": "Rohan Patil",
+            "role": "Student",
+            "rating": 4,
+            "mostLikedFeature": "Digital Twin",
+            "improvementSuggestion": "Improve mobile responsiveness on quiz pages.",
+            "wouldRecommend": True,
+            "createdAt": "2026-06-23 09:00",
+        },
+        {
+            "id": 4,
+            "name": "Sara Khan",
+            "role": "Student",
+            "rating": 3,
+            "mostLikedFeature": "Study Hub",
+            "improvementSuggestion": "More video content for advanced topics.",
+            "wouldRecommend": False,
+            "createdAt": "2026-06-24 16:45",
+        },
+        {
+            "id": 5,
+            "name": "Dr. Mehta",
+            "role": "Faculty",
+            "rating": 5,
+            "mostLikedFeature": "Content Studio",
+            "improvementSuggestion": "Bulk upload for study materials.",
+            "wouldRecommend": True,
+            "createdAt": "2026-06-25 11:20",
+        },
+        {
+            "id": 6,
+            "name": "Ananya Desai",
+            "role": "Student",
+            "rating": 5,
+            "mostLikedFeature": "Career Mentor",
+            "improvementSuggestion": "Add more company-specific interview prep.",
+            "wouldRecommend": True,
+            "createdAt": "2026-06-26 08:30",
+        },
+        {
+            "id": 7,
+            "name": "Vikram Singh",
+            "role": "Student",
+            "rating": 2,
+            "mostLikedFeature": "Coding Hub",
+            "improvementSuggestion": "Improve mobile responsiveness on quiz pages.",
+            "wouldRecommend": False,
+            "createdAt": "2026-06-26 13:00",
+        },
+        {
+            "id": 8,
+            "name": "Prof. Joshi",
+            "role": "Faculty",
+            "rating": 4,
+            "mostLikedFeature": "Analytics & Reports",
+            "improvementSuggestion": "Dashboard load time could be faster.",
+            "wouldRecommend": True,
+            "createdAt": "2026-06-27 10:00",
+        },
+    ]
+
+
+def _build_market_feedback_dashboard(entries):
+    total = len(entries)
+    if total == 0:
+        return {
+            "summary": {"averageRating": 0, "totalFeedback": 0, "recommendationPercent": 0},
+            "mostLovedFeatures": [],
+            "mostRequestedImprovements": [],
+            "ratingDistribution": [{"rating": i, "count": 0} for i in range(1, 6)],
+            "roleBreakdown": [],
+            "recommendationBreakdown": [{"label": "Yes", "count": 0}, {"label": "No", "count": 0}],
+            "entries": [],
+        }
+
+    avg_rating = round(sum(entry["rating"] for entry in entries) / total, 1)
+    recommend_count = sum(1 for entry in entries if entry["wouldRecommend"])
+    recommend_pct = round((recommend_count / total) * 100)
+
+    feature_counts = {}
+    for entry in entries:
+        feature = entry["mostLikedFeature"]
+        feature_counts[feature] = feature_counts.get(feature, 0) + 1
+    most_loved = sorted(
+        [{"feature": key, "count": value} for key, value in feature_counts.items()],
+        key=lambda item: (-item["count"], item["feature"]),
+    )[:8]
+
+    improvement_counts = {}
+    for entry in entries:
+        suggestion = entry["improvementSuggestion"].strip()
+        improvement_counts[suggestion] = improvement_counts.get(suggestion, 0) + 1
+    most_requested = sorted(
+        [{"suggestion": key, "count": value} for key, value in improvement_counts.items()],
+        key=lambda item: (-item["count"], item["suggestion"]),
+    )[:8]
+
+    rating_distribution = []
+    for rating in range(1, 6):
+        rating_distribution.append({"rating": rating, "count": sum(1 for entry in entries if entry["rating"] == rating)})
+
+    role_counts = {}
+    for entry in entries:
+        role_counts[entry["role"]] = role_counts.get(entry["role"], 0) + 1
+    role_breakdown = [{"role": key, "count": value} for key, value in role_counts.items()]
+
+    return {
+        "summary": {
+            "averageRating": avg_rating,
+            "totalFeedback": total,
+            "recommendationPercent": recommend_pct,
+        },
+        "mostLovedFeatures": most_loved,
+        "mostRequestedImprovements": most_requested,
+        "ratingDistribution": rating_distribution,
+        "roleBreakdown": role_breakdown,
+        "recommendationBreakdown": [
+            {"label": "Yes", "count": recommend_count},
+            {"label": "No", "count": total - recommend_count},
+        ],
+        "entries": entries,
+    }
+
+
+def save_market_feedback(user_id, payload):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            cursor.execute(
+                """
+                INSERT INTO market_feedback
+                  (user_id, name, role, rating, most_liked_feature, improvement_suggestion, would_recommend)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    user_id,
+                    payload["name"],
+                    payload["role"],
+                    payload["rating"],
+                    payload["mostLikedFeature"],
+                    payload["improvementSuggestion"],
+                    1 if payload["wouldRecommend"] else 0,
+                ),
+            )
+            entry_id = cursor.lastrowid
+            cursor.execute(
+                """
+                SELECT id, name, role, rating, most_liked_feature, improvement_suggestion,
+                       would_recommend, created_at
+                FROM market_feedback
+                WHERE id = %s
+                """,
+                (entry_id,),
+            )
+            row = cursor.fetchone()
+            conn.commit()
+            cursor.close()
+        return _serialize_market_feedback_row(row)
+    except Exception:
+        return None
+
+
+def load_market_feedback_dashboard():
+    try:
+        with connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            cursor.execute(
+                """
+                SELECT id, name, role, rating, most_liked_feature, improvement_suggestion,
+                       would_recommend, created_at
+                FROM market_feedback
+                ORDER BY created_at DESC
+                """
+            )
+            rows = cursor.fetchall()
+            cursor.close()
+        entries = [_serialize_market_feedback_row(row) for row in rows]
+        return _build_market_feedback_dashboard(entries)
+    except Exception:
+        return _build_market_feedback_dashboard(_fallback_market_feedback_entries())
+
+
+def get_user_subscription_row(user_id):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            cursor.execute(
+                """
+                SELECT user_id, plan, status, ai_chat_daily_count, ai_chat_daily_reset,
+                       started_at, expires_at, updated_at
+                FROM subscriptions
+                WHERE user_id = %s
+                LIMIT 1
+                """,
+                (user_id,),
+            )
+            row = cursor.fetchone()
+            if not row:
+                cursor.execute(
+                    """
+                    INSERT INTO subscriptions (user_id, plan, status, ai_chat_daily_reset)
+                    VALUES (%s, 'free', 'active', UTC_DATE())
+                    """,
+                    (user_id,),
+                )
+                conn.commit()
+                cursor.execute(
+                    """
+                    SELECT user_id, plan, status, ai_chat_daily_count, ai_chat_daily_reset,
+                           started_at, expires_at, updated_at
+                    FROM subscriptions
+                    WHERE user_id = %s
+                    LIMIT 1
+                    """,
+                    (user_id,),
+                )
+                row = cursor.fetchone()
+            cursor.close()
+            return row
+    except Exception:
+        return None
+
+
+def ensure_chat_quota_reset(conn, user_id, row):
+    today = date.today()
+    reset_date = row.get("ai_chat_daily_reset")
+    if reset_date != today:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            UPDATE subscriptions
+            SET ai_chat_daily_count = 0, ai_chat_daily_reset = %s
+            WHERE user_id = %s
+            """,
+            (today, user_id),
+        )
+        cursor.close()
+        row["ai_chat_daily_count"] = 0
+        row["ai_chat_daily_reset"] = today
+    return row
+
+
+def increment_ai_chat_usage(user_id):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            cursor.execute(
+                """
+                SELECT plan, status, ai_chat_daily_count, ai_chat_daily_reset
+                FROM subscriptions
+                WHERE user_id = %s
+                LIMIT 1
+                """,
+                (user_id,),
+            )
+            row = cursor.fetchone()
+            if not row:
+                cursor.close()
+                return
+            row = ensure_chat_quota_reset(conn, user_id, row)
+            cursor = conn.cursor()
+            cursor.execute(
+                """
+                UPDATE subscriptions
+                SET ai_chat_daily_count = ai_chat_daily_count + 1
+                WHERE user_id = %s
+                """,
+                (user_id,),
+            )
+            conn.commit()
+            cursor.close()
+    except Exception:
+        return
+
+
+def record_ai_usage_event(user_id, endpoint, plan, cost_inr=0.5):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                """
+                INSERT INTO ai_usage_events (user_id, tool_endpoint, plan, cost_inr)
+                VALUES (%s, %s, %s, %s)
+                """,
+                (user_id, endpoint, plan, cost_inr),
+            )
+            conn.commit()
+            cursor.close()
+    except Exception:
+        return
+
+
+def upgrade_user_subscription(user_id, plan):
+    from services.subscription import plan_expiry_for
+
+    expires_at = plan_expiry_for(plan)
+    try:
+        with connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            cursor.execute(
+                """
+                INSERT INTO subscriptions (user_id, plan, status, started_at, expires_at, ai_chat_daily_reset)
+                VALUES (%s, %s, 'active', UTC_TIMESTAMP(), %s, UTC_DATE())
+                ON DUPLICATE KEY UPDATE
+                  plan = VALUES(plan),
+                  status = 'active',
+                  started_at = UTC_TIMESTAMP(),
+                  expires_at = VALUES(expires_at),
+                  ai_chat_daily_count = 0,
+                  ai_chat_daily_reset = UTC_DATE()
+                """,
+                (user_id, plan, expires_at),
+            )
+            conn.commit()
+            cursor.execute(
+                """
+                SELECT user_id, plan, status, ai_chat_daily_count, ai_chat_daily_reset,
+                       started_at, expires_at, updated_at
+                FROM subscriptions
+                WHERE user_id = %s
+                LIMIT 1
+                """,
+                (user_id,),
+            )
+            row = cursor.fetchone()
+            cursor.close()
+            return row
+    except Exception:
+        return None
+
+
+def get_user_subscription_row(user_id):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            cursor.execute(
+                """
+                SELECT user_id, plan, status, ai_chat_daily_count, ai_chat_daily_reset,
+                       started_at, expires_at, updated_at
+                FROM subscriptions
+                WHERE user_id = %s
+                LIMIT 1
+                """,
+                (user_id,),
+            )
+            row = cursor.fetchone()
+            cursor.close()
+            return row
+    except Exception:
+        return None
+
+
+def upgrade_user_subscription(user_id, plan):
+    from services.subscription import plan_expiry_for
+
+    try:
+        expires_at = plan_expiry_for(plan)
+        with connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                """
+                INSERT INTO subscriptions (user_id, plan, status, ai_chat_daily_count, ai_chat_daily_reset,
+                                           started_at, expires_at)
+                VALUES (%s, %s, 'active', 0, UTC_DATE(), UTC_TIMESTAMP())
+                ON DUPLICATE KEY UPDATE
+                  plan = VALUES(plan),
+                  status = 'active',
+                  started_at = UTC_TIMESTAMP(),
+                  expires_at = VALUES(expires_at),
+                  ai_chat_daily_count = 0,
+                  ai_chat_daily_reset = UTC_DATE()
+                """,
+                (user_id, plan, expires_at),
+            )
+            conn.commit()
+            cursor.execute(
+                """
+                SELECT user_id, plan, status, ai_chat_daily_count, ai_chat_daily_reset,
+                       started_at, expires_at, updated_at
+                FROM subscriptions
+                WHERE user_id = %s
+                LIMIT 1
+                """,
+                (user_id,),
+            )
+            row = cursor.fetchone()
+            cursor.close()
+            return row
+    except Exception:
+        return None
+
+
+def increment_ai_chat_usage(user_id):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                """
+                UPDATE subscriptions
+                SET ai_chat_daily_count = ai_chat_daily_count + 1,
+                    ai_chat_daily_reset = UTC_DATE()
+                WHERE user_id = %s
+                  AND (ai_chat_daily_reset IS NULL OR ai_chat_daily_reset < UTC_DATE())
+                """,
+                (user_id,),
+            )
+            cursor.execute(
+                """
+                UPDATE subscriptions
+                SET ai_chat_daily_count = ai_chat_daily_count + 1
+                WHERE user_id = %s AND ai_chat_daily_reset = UTC_DATE()
+                """,
+                (user_id,),
+            )
+            conn.commit()
+            cursor.close()
+    except Exception:
+        pass
+
+
+def record_ai_usage_event(user_id, tool_endpoint, plan, cost_inr):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                """
+                INSERT INTO ai_usage_events (user_id, tool_endpoint, plan, cost_inr)
+                VALUES (%s, %s, %s, %s)
+                """,
+                (user_id, tool_endpoint, plan, cost_inr),
+            )
+            conn.commit()
+            cursor.close()
+    except Exception:
+        pass
+
+
+def load_revenue_dashboard():
+    from services.subscription import build_revenue_metrics
+
+    try:
+        with connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            cursor.execute("SELECT COUNT(*) AS total FROM users")
+            total_users = int((cursor.fetchone() or {}).get("total") or 0)
+            cursor.execute(
+                """
+                SELECT plan, status, expires_at
+                FROM subscriptions
+                """
+            )
+            subscription_rows = cursor.fetchall()
+            cursor.execute(
+                """
+                SELECT cost_inr
+                FROM ai_usage_events
+                WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)
+                """
+            )
+            usage_rows = cursor.fetchall()
+            cursor.close()
+        return build_revenue_metrics(subscription_rows, usage_rows, total_users)
+    except Exception:
+        return build_revenue_metrics(
+            [
+                {"plan": "premium_student", "status": "active"},
+                {"plan": "premium_student", "status": "active"},
+                {"plan": "college", "status": "active"},
+            ],
+            [{"cost_inr": 45.0}, {"cost_inr": 38.5}, {"cost_inr": 52.0}],
+            248,
+        )
+
+
+# Study Materials Repository Functions
+
+def create_lecture(faculty_id, subject, unit, topic, title, description, video_url, video_type, thumbnail=None, duration=0, semester=None):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            cursor.execute(
+                """
+                INSERT INTO lectures (faculty_id, subject, unit, topic, title, description, video_url, video_type, thumbnail, duration, semester)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                (faculty_id, subject, unit, topic, title, description, video_url, video_type, thumbnail, duration, semester),
+            )
+            conn.commit()
+            cursor.execute("SELECT * FROM lectures WHERE id = LAST_INSERT_ID()")
+            row = cursor.fetchone()
+            cursor.close()
+            return row
+    except Exception:
+        return None
+
+
+def get_lectures(faculty_id=None, subject=None, unit=None, published_only=False):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            query = "SELECT * FROM lectures WHERE 1=1"
+            params = []
+            
+            if faculty_id:
+                query += " AND faculty_id = %s"
+                params.append(faculty_id)
+            if subject:
+                query += " AND subject = %s"
+                params.append(subject)
+            if unit:
+                query += " AND unit = %s"
+                params.append(unit)
+            if published_only:
+                query += " AND is_published = TRUE"
+            
+            query += " ORDER BY created_at DESC"
+            cursor.execute(query, params)
+            rows = cursor.fetchall()
+            cursor.close()
+            return rows
+    except Exception:
+        return []
+
+
+def get_lecture_by_id(lecture_id):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            cursor.execute("SELECT * FROM lectures WHERE id = %s", (lecture_id,))
+            row = cursor.fetchone()
+            cursor.close()
+            return row
+    except Exception:
+        return None
+
+
+def update_lecture(lecture_id, **kwargs):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor()
+            set_clause = ", ".join([f"{k} = %s" for k in kwargs.keys()])
+            values = list(kwargs.values()) + [lecture_id]
+            cursor.execute(f"UPDATE lectures SET {set_clause} WHERE id = %s", values)
+            conn.commit()
+            cursor.close()
+            return True
+    except Exception:
+        return False
+
+
+def delete_lecture(lecture_id):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("DELETE FROM lectures WHERE id = %s", (lecture_id,))
+            conn.commit()
+            cursor.close()
+            return True
+    except Exception:
+        return False
+
+
+def create_study_material(faculty_id, subject, unit, topic, title, description, file_url, file_type, file_size, semester, department):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            cursor.execute(
+                """
+                INSERT INTO study_materials (faculty_id, subject, unit, topic, title, description, file_url, file_type, file_size, semester, department)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                (faculty_id, subject, unit, topic, title, description, file_url, file_type, file_size, semester, department),
+            )
+            conn.commit()
+            cursor.execute("SELECT * FROM study_materials WHERE id = LAST_INSERT_ID()")
+            row = cursor.fetchone()
+            cursor.close()
+            return row
+    except Exception:
+        return None
+
+
+def get_study_materials(faculty_id=None, subject=None, semester=None, department=None, published_only=False):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            query = "SELECT * FROM study_materials WHERE 1=1"
+            params = []
+            
+            if faculty_id:
+                query += " AND faculty_id = %s"
+                params.append(faculty_id)
+            if subject:
+                query += " AND subject = %s"
+                params.append(subject)
+            if semester:
+                query += " AND semester = %s"
+                params.append(semester)
+            if department:
+                query += " AND department = %s"
+                params.append(department)
+            if published_only:
+                query += " AND is_published = TRUE"
+            
+            query += " ORDER BY created_at DESC"
+            cursor.execute(query, params)
+            rows = cursor.fetchall()
+            cursor.close()
+            return rows
+    except Exception:
+        return []
+
+
+def get_study_material_by_id(material_id):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            cursor.execute("SELECT * FROM study_materials WHERE id = %s", (material_id,))
+            row = cursor.fetchone()
+            cursor.close()
+            return row
+    except Exception:
+        return None
+
+
+def update_study_material(material_id, **kwargs):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor()
+            set_clause = ", ".join([f"{k} = %s" for k in kwargs.keys()])
+            values = list(kwargs.values()) + [material_id]
+            cursor.execute(f"UPDATE study_materials SET {set_clause} WHERE id = %s", values)
+            conn.commit()
+            cursor.close()
+            return True
+    except Exception:
+        return False
+
+
+def delete_study_material(material_id):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("DELETE FROM study_materials WHERE id = %s", (material_id,))
+            conn.commit()
+            cursor.close()
+            return True
+    except Exception:
+        return False
+
+
+def create_assignment(faculty_id, title, subject, description, due_date, attachment, marks, semester=None):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            cursor.execute(
+                """
+                INSERT INTO assignments (faculty_id, title, subject, description, due_date, attachment, marks, semester)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                """,
+                (faculty_id, title, subject, description, due_date, attachment, marks, semester),
+            )
+            conn.commit()
+            cursor.execute("SELECT * FROM assignments WHERE id = LAST_INSERT_ID()")
+            row = cursor.fetchone()
+            cursor.close()
+            return row
+    except Exception:
+        return None
+
+
+def get_assignments(faculty_id=None, subject=None, published_only=False):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            query = "SELECT * FROM assignments WHERE 1=1"
+            params = []
+            
+            if faculty_id:
+                query += " AND faculty_id = %s"
+                params.append(faculty_id)
+            if subject:
+                query += " AND subject = %s"
+                params.append(subject)
+            if published_only:
+                query += " AND is_published = TRUE"
+            
+            query += " ORDER BY due_date ASC"
+            cursor.execute(query, params)
+            rows = cursor.fetchall()
+            cursor.close()
+            return rows
+    except Exception:
+        return []
+
+
+def get_assignment_by_id(assignment_id):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            cursor.execute("SELECT * FROM assignments WHERE id = %s", (assignment_id,))
+            row = cursor.fetchone()
+            cursor.close()
+            return row
+    except Exception:
+        return None
+
+
+def update_assignment(assignment_id, **kwargs):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor()
+            set_clause = ", ".join([f"{k} = %s" for k in kwargs.keys()])
+            values = list(kwargs.values()) + [assignment_id]
+            cursor.execute(f"UPDATE assignments SET {set_clause} WHERE id = %s", values)
+            conn.commit()
+            cursor.close()
+            return True
+    except Exception:
+        return False
+
+
+def delete_assignment(assignment_id):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("DELETE FROM assignments WHERE id = %s", (assignment_id,))
+            conn.commit()
+            cursor.close()
+            return True
+    except Exception:
+        return False
+
+
+def submit_assignment(assignment_id, student_id, attachment):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            cursor.execute(
+                """
+                INSERT INTO assignment_submissions (assignment_id, student_id, attachment)
+                VALUES (%s, %s, %s)
+                ON DUPLICATE KEY UPDATE attachment = VALUES(attachment), submitted_at = UTC_TIMESTAMP()
+                """,
+                (assignment_id, student_id, attachment),
+            )
+            conn.commit()
+            cursor.execute("SELECT * FROM assignment_submissions WHERE id = LAST_INSERT_ID()")
+            row = cursor.fetchone()
+            cursor.close()
+            return row
+    except Exception:
+        return None
+
+
+def get_assignment_submissions(assignment_id=None, student_id=None):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            query = "SELECT * FROM assignment_submissions WHERE 1=1"
+            params = []
+            
+            if assignment_id:
+                query += " AND assignment_id = %s"
+                params.append(assignment_id)
+            if student_id:
+                query += " AND student_id = %s"
+                params.append(student_id)
+            
+            query += " ORDER BY submitted_at DESC"
+            cursor.execute(query, params)
+            rows = cursor.fetchall()
+            cursor.close()
+            return rows
+    except Exception:
+        return []
+
+
+def update_student_progress(student_id, lecture_id, watch_time, percentage, last_position):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                """
+                INSERT INTO student_progress (student_id, lecture_id, watch_time, percentage, last_position)
+                VALUES (%s, %s, %s, %s, %s)
+                ON DUPLICATE KEY UPDATE 
+                  watch_time = VALUES(watch_time),
+                  percentage = VALUES(percentage),
+                  last_position = VALUES(last_position),
+                  completed = (percentage >= 100),
+                  last_accessed = UTC_TIMESTAMP()
+                """,
+                (student_id, lecture_id, watch_time, percentage, last_position),
+            )
+            conn.commit()
+            cursor.close()
+            return True
+    except Exception:
+        return False
+
+
+def get_student_progress(student_id, lecture_id=None):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            if lecture_id:
+                cursor.execute(
+                    "SELECT * FROM student_progress WHERE student_id = %s AND lecture_id = %s",
+                    (student_id, lecture_id),
+                )
+                row = cursor.fetchone()
+                cursor.close()
+                return row
+            else:
+                cursor.execute(
+                    "SELECT * FROM student_progress WHERE student_id = %s ORDER BY last_accessed DESC",
+                    (student_id,),
+                )
+                rows = cursor.fetchall()
+                cursor.close()
+                return rows
+    except Exception:
+        return None if lecture_id else []
+
+
+def add_bookmark(student_id, material_type, material_id):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            cursor.execute(
+                """
+                INSERT INTO bookmarks (student_id, material_type, material_id)
+                VALUES (%s, %s, %s)
+                ON DUPLICATE KEY UPDATE created_at = UTC_TIMESTAMP()
+                """,
+                (student_id, material_type, material_id),
+            )
+            conn.commit()
+            cursor.execute("SELECT * FROM bookmarks WHERE id = LAST_INSERT_ID()")
+            row = cursor.fetchone()
+            cursor.close()
+            return row
+    except Exception:
+        return None
+
+
+def get_bookmarks(student_id, material_type=None):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            query = "SELECT * FROM bookmarks WHERE student_id = %s"
+            params = [student_id]
+            
+            if material_type:
+                query += " AND material_type = %s"
+                params.append(material_type)
+            
+            query += " ORDER BY created_at DESC"
+            cursor.execute(query, params)
+            rows = cursor.fetchall()
+            cursor.close()
+            return rows
+    except Exception:
+        return []
+
+
+def remove_bookmark(student_id, material_type, material_id):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                "DELETE FROM bookmarks WHERE student_id = %s AND material_type = %s AND material_id = %s",
+                (student_id, material_type, material_id),
+            )
+            conn.commit()
+            cursor.close()
+            return True
+    except Exception:
+        return False
+
+
+def create_notification(user_id, user_role, title, message, notification_type, related_id=None):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            cursor.execute(
+                """
+                INSERT INTO notifications (user_id, user_role, title, message, notification_type, related_id)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                """,
+                (user_id, user_role, title, message, notification_type, related_id),
+            )
+            conn.commit()
+            cursor.execute("SELECT * FROM notifications WHERE id = LAST_INSERT_ID()")
+            row = cursor.fetchone()
+            cursor.close()
+            return row
+    except Exception:
+        return None
+
+
+def get_notifications(user_id, unread_only=False):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            query = "SELECT * FROM notifications WHERE user_id = %s"
+            params = [user_id]
+            
+            if unread_only:
+                query += " AND is_read = FALSE"
+            
+            query += " ORDER BY created_at DESC LIMIT 50"
+            cursor.execute(query, params)
+            rows = cursor.fetchall()
+            cursor.close()
+            return rows
+    except Exception:
+        return []
+
+
+def mark_notification_read(notification_id):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("UPDATE notifications SET is_read = TRUE WHERE id = %s", (notification_id,))
+            conn.commit()
+            cursor.close()
+            return True
+    except Exception:
+        return False
+
+
+def create_announcement(faculty_id, title, content, target_audience, target_value, priority):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            cursor.execute(
+                """
+                INSERT INTO announcements (faculty_id, title, content, target_audience, target_value, priority)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                """,
+                (faculty_id, title, content, target_audience, target_value, priority),
+            )
+            conn.commit()
+            cursor.execute("SELECT * FROM announcements WHERE id = LAST_INSERT_ID()")
+            row = cursor.fetchone()
+            cursor.close()
+            return row
+    except Exception:
+        return None
+
+
+def get_announcements(faculty_id=None, active_only=True):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            query = "SELECT * FROM announcements WHERE 1=1"
+            params = []
+            
+            if faculty_id:
+                query += " AND faculty_id = %s"
+                params.append(faculty_id)
+            if active_only:
+                query += " AND is_active = TRUE"
+                query += " AND (expires_at IS NULL OR expires_at > UTC_TIMESTAMP())"
+            
+            query += " ORDER BY created_at DESC"
+            cursor.execute(query, params)
+            rows = cursor.fetchall()
+            cursor.close()
+            return rows
+    except Exception:
+        return []
+
+
+def search_learning_resources(search_term, resource_type=None, subject=None, semester=None):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            
+            if resource_type == "lecture":
+                query = """
+                    SELECT id, 'lecture' as type, subject, unit, topic, title, description, thumbnail, created_at
+                    FROM lectures
+                    WHERE is_published = TRUE
+                    AND (title LIKE %s OR topic LIKE %s OR description LIKE %s)
+                """
+                params = [f"%{search_term}%"] * 3
+            elif resource_type == "material":
+                query = """
+                    SELECT id, 'material' as type, subject, unit, topic, title, description, file_type, created_at
+                    FROM study_materials
+                    WHERE is_published = TRUE
+                    AND (title LIKE %s OR topic LIKE %s OR description LIKE %s)
+                """
+                params = [f"%{search_term}%"] * 3
+            elif resource_type == "assignment":
+                query = """
+                    SELECT id, 'assignment' as type, subject, title, description, due_date, created_at
+                    FROM assignments
+                    WHERE is_published = TRUE
+                    AND (title LIKE %s OR description LIKE %s)
+                """
+                params = [f"%{search_term}%"] * 2
+            else:
+                query = """
+                    SELECT id, 'lecture' as type, subject, unit, topic, title, description, thumbnail, created_at
+                    FROM lectures
+                    WHERE is_published = TRUE
+                    AND (title LIKE %s OR topic LIKE %s OR description LIKE %s)
+                    UNION ALL
+                    SELECT id, 'material' as type, subject, unit, topic, title, description, file_type, created_at
+                    FROM study_materials
+                    WHERE is_published = TRUE
+                    AND (title LIKE %s OR topic LIKE %s OR description LIKE %s)
+                    UNION ALL
+                    SELECT id, 'assignment' as type, subject, title, description, due_date, created_at
+                    FROM assignments
+                    WHERE is_published = TRUE
+                    AND (title LIKE %s OR description LIKE %s)
+                """
+                params = [f"%{search_term}%"] * 8
+            
+            if subject:
+                query += " AND subject = %s"
+                params.append(subject)
+            if semester:
+                query += " AND semester = %s"
+                params.append(semester)
+            
+            query += " ORDER BY created_at DESC LIMIT 50"
+            cursor.execute(query, params)
+            rows = cursor.fetchall()
+            cursor.close()
+            return rows
+    except Exception:
+        return []
+
+
+def get_student_subject_progress(student_id):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            cursor.execute(
+                """
+                SELECT 
+                    l.subject,
+                    COUNT(DISTINCT l.id) as total_lectures,
+                    COUNT(DISTINCT CASE WHEN sp.completed = TRUE THEN sp.lecture_id END) as completed_lectures,
+                    ROUND(COUNT(DISTINCT CASE WHEN sp.completed = TRUE THEN sp.lecture_id END) * 100.0 / NULLIF(COUNT(DISTINCT l.id), 0), 2) as completion_percentage
+                FROM lectures l
+                LEFT JOIN student_progress sp ON l.id = sp.lecture_id AND sp.student_id = %s
+                WHERE l.is_published = TRUE
+                GROUP BY l.subject
+                """,
+                (student_id,),
+            )
+            rows = cursor.fetchall()
+            cursor.close()
+            return rows
+    except Exception:
+        return []
+
+
+def get_faculty_content_stats(faculty_id):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            cursor.execute(
+                """
+                SELECT 
+                    (SELECT COUNT(*) FROM lectures WHERE faculty_id = %s) as total_lectures,
+                    (SELECT COUNT(*) FROM study_materials WHERE faculty_id = %s) as total_materials,
+                    (SELECT COUNT(*) FROM assignments WHERE faculty_id = %s) as total_assignments,
+                    (SELECT COUNT(*) FROM lectures WHERE faculty_id = %s AND is_published = TRUE) as published_lectures,
+                    (SELECT COUNT(*) FROM study_materials WHERE faculty_id = %s AND is_published = TRUE) as published_materials,
+                    (SELECT COUNT(*) FROM assignments WHERE faculty_id = %s AND is_published = TRUE) as published_assignments,
+                    (SELECT COUNT(DISTINCT subject) FROM lectures WHERE faculty_id = %s) as unique_subjects
+                """,
+                (faculty_id, faculty_id, faculty_id, faculty_id, faculty_id, faculty_id, faculty_id),
+            )
+            row = cursor.fetchone()
+            cursor.close()
+            return row
+    except Exception:
+        return {
+            "total_lectures": 0,
+            "total_materials": 0,
+            "total_assignments": 0,
+            "published_lectures": 0,
+            "published_materials": 0,
+            "published_assignments": 0,
+            "unique_subjects": 0,
+        }
+
+
+def get_content_engagement_stats(faculty_id):
+    try:
+        with connection() as conn:
+            cursor = conn.cursor(dictionary=True)
+            cursor.execute(
+                """
+                SELECT 
+                    l.subject,
+                    COUNT(DISTINCT sp.student_id) as total_viewers,
+                    SUM(sp.watch_time) as total_watch_time,
+                    AVG(sp.percentage) as avg_completion
+                FROM lectures l
+                LEFT JOIN student_progress sp ON l.id = sp.lecture_id
+                WHERE l.faculty_id = %s AND l.is_published = TRUE
+                GROUP BY l.subject
+                """,
+                (faculty_id,),
+            )
+            rows = cursor.fetchall()
+            cursor.close()
+            return rows
+    except Exception:
+        return []
+

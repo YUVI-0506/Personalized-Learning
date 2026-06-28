@@ -40,7 +40,10 @@ async function request(path, options = {}) {
     throw new Error(data.message || "Session expired. Please sign in again.");
   }
   if (!response.ok) {
-    throw new Error(data.message || "API request failed");
+    const error = new Error(data.message || "API request failed");
+    error.status = response.status;
+    error.data = data;
+    throw error;
   }
   return data;
 }
@@ -102,6 +105,36 @@ export function getFacultyDashboard() {
 
 export function getAdminDashboard() {
   return request("/admin/dashboard");
+}
+
+export function submitFeedback(payload) {
+  return request("/feedback", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function getMarketFeedbackDashboard() {
+  return request("/feedback/dashboard");
+}
+
+export function getBillingPlans() {
+  return request("/billing/plans");
+}
+
+export function getSubscription() {
+  return request("/billing/subscription");
+}
+
+export function subscribeToPlan(plan) {
+  return request("/billing/subscribe", {
+    method: "POST",
+    body: JSON.stringify({ plan }),
+  });
+}
+
+export function getRevenueDashboard() {
+  return request("/billing/revenue");
 }
 
 export function runAiTool(tool, payload) {

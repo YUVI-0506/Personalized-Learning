@@ -1,4 +1,4 @@
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 
 from services.ai_engine import (
     analyze_resume,
@@ -30,10 +30,24 @@ from services.ai_engine import (
     tutor_reply,
     voice_tutor_reply,
 )
-from services.repository import list_ai_artifacts, save_ai_artifact
-from utils.security import token_required
+from services.repository import (
+    list_ai_artifacts,
+    save_ai_artifact,
+)
+from utils.cache import cached
+from utils.errors import error_handler
+from utils.logging import log_request
+from utils.security import token_required, verify_token
 
 ai_bp = Blueprint("ai", __name__)
+
+
+def _resolve_current_user():
+    auth_header = request.headers.get("Authorization", "")
+    token = auth_header.replace("Bearer ", "", 1).strip()
+    if not token:
+        return None
+    return verify_token(token, current_app.config["SECRET_KEY"])
 
 
 def _save(current_user, artifact_type, title, result):
@@ -73,6 +87,9 @@ def flashcards(current_user):
 
 @ai_bp.post("/quiz")
 @token_required
+@log_request
+@error_handler
+@cached(ttl=600, key_prefix="quiz")
 def quiz(current_user):
     payload = request.get_json(silent=True) or {}
     result = build_quiz(payload)
@@ -81,6 +98,9 @@ def quiz(current_user):
 
 @ai_bp.post("/skill-gap")
 @token_required
+@log_request
+@error_handler
+@cached(ttl=900, key_prefix="skill_gap")
 def skill_gap(current_user):
     payload = request.get_json(silent=True) or {}
     return _save(current_user, "skill_gap", "Skill Gap Report", build_skill_gap_report(payload))
@@ -248,23 +268,23 @@ def performance_dashboard(current_user):
 
 @ai_bp.post("/project-ideas")
 @token_required
-def project_ideas(_current_user):
+def project_ideas(current_user):
     payload = request.get_json(silent=True) or {}
-    return jsonify(build_project_ideas(payload))
+    return _save(current_user, "notes", "AI Project Ideas", build_project_ideas(payload))
 
 
 @ai_bp.post("/research-summary")
 @token_required
-def research_summary(_current_user):
+def research_summary(current_user):
     payload = request.get_json(silent=True) or {}
-    return jsonify(build_research_summary(payload))
+    return _save(current_user, "notes", "AI Research Summary", build_research_summary(payload))
 
 
 @ai_bp.post("/hackathon-mentor")
 @token_required
-def hackathon_mentor(_current_user):
+def hackathon_mentor(current_user):
     payload = request.get_json(silent=True) or {}
-    return jsonify(build_hackathon_plan(payload))
+    return _save(current_user, "notes", "AI Hackathon Mentor", build_hackathon_plan(payload))
 
 
 @ai_bp.get("/artifacts")

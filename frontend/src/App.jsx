@@ -12,7 +12,9 @@ import {
   getGamification,
   getLearningPath,
   getLearningAnalytics,
+  getMarketFeedbackDashboard,
   getMe,
+  getRevenueDashboard,
   getPlacementPrep,
   getRecommendations,
   getTwin,
@@ -38,6 +40,8 @@ import {
 } from "./data/fallback.js";
 import { fallbackFacultyDashboard } from "./data/fallbackFacultyDashboard.js";
 import { fallbackAdminDashboard } from "./data/fallbackAdminDashboard.js";
+import { fallbackMarketFeedback, mergeLocalFeedbackWithFallback } from "./data/fallbackMarketFeedback.js";
+import { fallbackRevenue } from "./data/fallbackRevenue.js";
 import AdminShell from "./components/AdminShell.jsx";
 import AdminPlatform from "./pages/admin/AdminPlatform.jsx";
 import FacultyShell from "./components/FacultyShell.jsx";
@@ -66,6 +70,8 @@ export default function App() {
     coding: fallbackCoding,
     placementPrep: fallbackPlacementPrep,
     gamification: fallbackGamification,
+    marketFeedback: fallbackMarketFeedback,
+    revenue: fallbackRevenue,
   });
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem("learnova_theme") === "dark");
 
@@ -147,11 +153,17 @@ export default function App() {
       }
 
       if (user.role === "admin") {
-        const adminDashboard = await getAdminDashboard();
+        const [adminDashboard, marketFeedback, revenue] = await Promise.all([
+          getAdminDashboard(),
+          getMarketFeedbackDashboard(),
+          getRevenueDashboard(),
+        ]);
         setData((current) => ({
           ...current,
           academics,
           admin: adminDashboard,
+          marketFeedback,
+          revenue,
         }));
         setApiStatus("live");
         return;
@@ -203,6 +215,8 @@ export default function App() {
         academics: fallbackAcademics,
         faculty: user.role === "faculty" ? fallbackFacultyDashboard : current.faculty,
         admin: user.role === "admin" ? fallbackAdminDashboard : current.admin,
+        marketFeedback: user.role === "admin" ? mergeLocalFeedbackWithFallback() : current.marketFeedback,
+        revenue: user.role === "admin" ? fallbackRevenue : current.revenue,
         dashboard: isStudent ? fallbackDashboard : current.dashboard,
         twin: isStudent ? fallbackTwin : current.twin,
         recommendations: isStudent ? fallbackRecommendations : current.recommendations,
@@ -220,16 +234,20 @@ export default function App() {
     loadData();
   }, [loadData]);
 
-  const runAiTool = useCallback(async (tool, payload) => {
-    try {
-      const response = await runAiToolRequest(tool, payload);
-      setApiStatus("live");
-      return response;
-    } catch (_err) {
-      setApiStatus("demo");
-      return fallbackAi(tool, payload);
-    }
-  }, []);
+
+  const runAiTool = useCallback(
+    async (tool, payload) => {
+      try {
+        const response = await runAiToolRequest(tool, payload);
+        setApiStatus("live");
+        return response;
+      } catch (err) {
+        setApiStatus("demo");
+        return fallbackAi(tool, payload);
+      }
+    },
+    []
+  );
 
   async function handleLogout() {
     await logoutRequest();
@@ -312,6 +330,8 @@ export default function App() {
               darkMode={darkMode}
               onToggleDarkMode={() => setDarkMode((value) => !value)}
               apiStatus={apiStatus}
+              marketFeedback={data.marketFeedback}
+              revenue={data.revenue}
             />
           </motion.div>
         </AnimatePresence>
@@ -321,7 +341,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen xl:flex">
-      <Sidebar active={activeSection} onChange={setActiveSection} user={user} onLogout={handleLogout} />
+      <Sidebar active={activeSection} onChange={setActiveSection} user={user} onLogout={handleLogout} darkMode={darkMode} />
       <main className="min-w-0 flex-1 student-surface">
         <div className="mx-auto max-w-[1500px] px-4 py-4 sm:px-6 lg:py-6">
           <div className="mb-4 flex flex-col gap-3 rounded-lg border border-ink/10 bg-white/82 p-3 shadow-soft backdrop-blur md:flex-row md:items-center md:justify-between">

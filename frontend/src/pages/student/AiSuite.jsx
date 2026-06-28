@@ -1,17 +1,32 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 
 import AiResultView from "../../components/AiResultView.jsx";
 import LoadingSpinner from "../../components/LoadingSpinner.jsx";
 import { AI_TOOL_CATEGORIES, ALL_AI_TOOLS, buildAiPayload } from "../../config/aiTools.js";
 import { Panel } from "./shared.jsx";
 
-export default function AiSuite({ runAiTool, department, data }) {
+export default function AiSuite({ runAiTool, department, data, user, onNavigate, initialTool }) {
   const [activeCategory, setActiveCategory] = useState("learning");
   const [activeToolId, setActiveToolId] = useState(null);
   const [input, setInput] = useState("");
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+
+  // Set initial tool if provided
+  useEffect(() => {
+    if (initialTool) {
+      const tool = ALL_AI_TOOLS.find((t) => t.id === initialTool || t.endpoint === initialTool);
+      if (tool) {
+        setActiveToolId(tool.id);
+        const category = AI_TOOL_CATEGORIES.find((cat) => cat.id === tool.category);
+        if (category) {
+          setActiveCategory(category.id);
+        }
+      }
+    }
+  }, [initialTool]);
 
   const studentProfile = useMemo(
     () => ({
@@ -29,6 +44,8 @@ export default function AiSuite({ runAiTool, department, data }) {
 
   async function runTool(tool = activeTool, customInput = input) {
     if (!tool) return;
+
+    setErrorMessage("");
     setActiveToolId(tool.id);
     setLoading(true);
     setResult(null);
@@ -38,19 +55,31 @@ export default function AiSuite({ runAiTool, department, data }) {
       name: data?.dashboard?.student?.name || data?.user?.name,
       studentProfile,
     });
-    const response = await runAiTool(tool.endpoint, payload);
-    setResult({ tool: tool.label, data: response });
-    setLoading(false);
 
-    if (voiceEnabled && tool.voice && typeof window !== "undefined" && window.speechSynthesis && response?.speechScript) {
+    try {
+      const response = await runAiTool(tool.endpoint, payload);
+      setResult({ tool: tool.label, data: response });
+    } catch (err) {
+      setErrorMessage(err.message || "Something went wrong. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+
+    if (voiceEnabled && tool.voice && typeof window !== "undefined" && window.speechSynthesis && result?.data?.speechScript) {
       window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(String(response.speechScript).slice(0, 500));
+      const utterance = new SpeechSynthesisUtterance(String(result.data.speechScript).slice(0, 500));
       window.speechSynthesis.speak(utterance);
     }
   }
 
   return (
     <div className="grid gap-5">
+      {errorMessage && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+          {errorMessage}
+        </div>
+      )}
+
       <Panel title="AI Production Suite" eyebrow={`${department?.shortName || "Dept"} · ${ALL_AI_TOOLS.length} tools`}>
         <p className="mb-4 text-sm text-ink/60">
           Production-ready AI tools for tutoring, planning, career prep, coding, analytics, and exam readiness.
@@ -128,7 +157,11 @@ export default function AiSuite({ runAiTool, department, data }) {
             Enable voice playback for Voice Tutor
           </label>
         </div>
-        {loading && <div className="mt-4"><LoadingSpinner label="AI is generating a response…" /></div>}
+        {loading && (
+          <div className="mt-4">
+            <LoadingSpinner label="AI is generating a response…" />
+          </div>
+        )}
         {result && <AiResultView title={result.tool} result={result.data} />}
       </Panel>
     </div>

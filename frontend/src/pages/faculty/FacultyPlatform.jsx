@@ -8,6 +8,8 @@ import FacultyDashboardHome from "./FacultyDashboardHome.jsx";
 import FacultyProfile from "./FacultyProfile.jsx";
 import FacultyQuizzes from "./FacultyQuizzes.jsx";
 import FacultyStudents from "./FacultyStudents.jsx";
+import StudyMaterials from "./StudyMaterials.jsx";
+import FeedbackPage from "../shared/FeedbackPage.jsx";
 
 export default function FacultyPlatform({
   activeSection,
@@ -37,6 +39,8 @@ export default function FacultyPlatform({
       return <FacultyCourses faculty={faculty} department={department} />;
     case "fac-content":
       return <FacultyContent faculty={faculty} department={department} />;
+    case "fac-study-materials":
+      return <StudyMaterials user={user} darkMode={darkMode} />;
     case "fac-assignments":
       return <FacultyAssignments faculty={faculty} />;
     case "fac-quizzes":
@@ -47,6 +51,8 @@ export default function FacultyPlatform({
       return <FacultyCalendar faculty={faculty} />;
     case "fac-profile":
       return <FacultyProfile user={user} department={department} darkMode={darkMode} onToggleDarkMode={onToggleDarkMode} />;
+    case "fac-feedback":
+      return <FeedbackPage user={user} theme="faculty" />;
     default:
       return <FacultyDashboardHome faculty={faculty} department={department} />;
   }

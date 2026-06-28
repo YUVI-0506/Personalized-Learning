@@ -13,6 +13,9 @@ from services.repository import (
     load_student_notes,
     load_student_profile,
 )
+from utils.cache import cached
+from utils.errors import error_handler
+from utils.logging import log_request
 from utils.security import roles_required
 
 students_bp = Blueprint("students", __name__)
@@ -20,6 +23,9 @@ students_bp = Blueprint("students", __name__)
 
 @students_bp.get("/me/dashboard")
 @roles_required("student")
+@log_request
+@error_handler
+@cached(ttl=300, key_prefix="dashboard")
 def dashboard(current_user):
     profile = load_student_profile(current_user.get("sub"))
     return jsonify(build_student_dashboard(profile))
@@ -27,6 +33,9 @@ def dashboard(current_user):
 
 @students_bp.get("/me/twin")
 @roles_required("student")
+@log_request
+@error_handler
+@cached(ttl=600, key_prefix="twin")
 def twin(current_user):
     profile = load_student_profile(current_user.get("sub"))
     return jsonify(build_twin_profile(profile))
@@ -34,6 +43,9 @@ def twin(current_user):
 
 @students_bp.get("/me/recommendations")
 @roles_required("student")
+@log_request
+@error_handler
+@cached(ttl=300, key_prefix="recommendations")
 def recommendations(current_user):
     profile = load_student_profile(current_user.get("sub"))
     return jsonify(load_learning_recommendations(profile["id"], generate_recommendations(profile)))
@@ -41,6 +53,9 @@ def recommendations(current_user):
 
 @students_bp.get("/me/learning-path")
 @roles_required("student")
+@log_request
+@error_handler
+@cached(ttl=600, key_prefix="learning_path")
 def learning_path(current_user):
     profile = load_student_profile(current_user.get("sub"))
     return jsonify(build_adaptive_path(profile))

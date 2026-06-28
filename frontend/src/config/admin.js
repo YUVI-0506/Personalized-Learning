@@ -20,6 +20,9 @@ export const ADMIN_NAV = [
   { id: "admin-operations", label: "Operations", group: "Intelligence" },
   { id: "admin-system", label: "System Control", group: "Platform" },
   { id: "admin-support", label: "Support Desk", group: "Platform" },
+  { id: "admin-market-validation", label: "Market Validation", group: "Intelligence" },
+  { id: "admin-revenue", label: "Revenue Dashboard", group: "Intelligence" },
+  { id: "admin-architecture", label: "System Architecture", group: "Platform" },
 ];
 
 export const ADMIN_ROLES = [

@@ -17,11 +17,14 @@ export const FACULTY_NAV = [
   { id: "fac-attendance", label: "Attendance", group: "Academics" },
   { id: "fac-courses", label: "Course Management", group: "Academics" },
   { id: "fac-content", label: "Content Studio", group: "Academics" },
+  { id: "fac-study-materials", label: "Study Materials", group: "Academics" },
   { id: "fac-assignments", label: "Assignments", group: "Assessment" },
   { id: "fac-quizzes", label: "Quizzes & Q-Bank", group: "Assessment" },
   { id: "fac-analytics", label: "Analytics & Reports", group: "Insights" },
   { id: "fac-calendar", label: "Calendar", group: "Tools" },
   { id: "fac-profile", label: "Profile & Settings", group: "Tools" },
+  { id: "fac-feedback", label: "Feedback", group: "Tools" },
+  { id: "fac-pricing", label: "Pricing", group: "Tools" },
 ];
 
 export function facultyDefaultSection() {

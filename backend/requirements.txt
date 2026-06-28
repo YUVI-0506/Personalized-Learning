@@ -5,3 +5,6 @@ mysql-connector-python==9.0.0
 python-dotenv==1.0.1
 scikit-learn==1.5.1
 numpy==2.0.1
+redis==5.0.8
+flasgger==0.9.8
+flask-swagger-ui==3.36.0
