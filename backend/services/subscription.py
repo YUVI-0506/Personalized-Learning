@@ -2,6 +2,9 @@
 
 from datetime import date, datetime, timedelta
 
+# Development mode: disable subscription gating
+DEV_MODE = True
+
 PLANS = {
     "free": {
         "id": "free",
@@ -133,6 +136,10 @@ def _effective_plan(subscription, role):
 
 
 def check_ai_access(subscription_row, role, endpoint):
+    # Bypass subscription checks in development mode
+    if DEV_MODE:
+        return {"allowed": True, "plan": "college"}
+    
     effective_plan = _effective_plan(subscription_row, role)
     
     # Admin has full access

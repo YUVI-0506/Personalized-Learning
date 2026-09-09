@@ -1,5 +1,4 @@
 import os
-
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -23,6 +22,7 @@ from routes.placement import placement_bp
 from routes.students import students_bp
 from routes.study_materials import study_materials_bp
 from services.repository import database_health
+from services.gemini_service import initialize_gemini, test_connection, is_initialized
 from utils.cache import cache
 from utils.errors import handle_api_error, handle_generic_error
 from utils.logging import log_request, setup_logging
@@ -36,6 +36,28 @@ def create_app():
 
     setup_logging(app)
     cache.init_app(app)
+
+    # Initialize Gemini AI service
+    print("=" * 60)
+    print("Initializing Gemini AI Service...")
+    print("=" * 60)
+    
+    if initialize_gemini():
+        print("✓ Gemini client initialized successfully")
+        
+        # Test connection
+        if test_connection():
+            print("✓ Gemini Connected Successfully")
+            print(f"✓ Gemini service is ready")
+        else:
+            print("✗ Gemini connection test failed")
+            print("⚠ AI features may not work properly")
+    else:
+        print("✗ Failed to initialize Gemini client")
+        print("⚠ Please check GEMINI_API_KEY in .env file")
+        print("⚠ AI features will use fallback responses")
+    
+    print("=" * 60)
 
     swagger_config = {
         "headers": [],
@@ -86,6 +108,7 @@ def create_app():
                 "service": "Learnova AI backend",
                 "database": database_health(),
                 "cache": {"enabled": cache.is_enabled()},
+                "gemini": {"initialized": is_initialized()},
                 "modules": [
                     "digital_twin",
                     "adaptive_learning",

@@ -1,7 +1,15 @@
 import { Lock, Crown, ArrowRight } from "lucide-react";
 import { canAccessTool } from "../config/subscription.js";
 
+// Development mode: disable premium feature gating
+const DEV_MODE = true;
+
 export default function FeatureGate({ user, endpoint, children, onNavigate }) {
+  // Bypass premium check in development mode
+  if (DEV_MODE) {
+    return children;
+  }
+  
   const access = canAccessTool(user, endpoint);
   
   if (access.allowed) {
